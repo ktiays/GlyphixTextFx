@@ -195,11 +195,15 @@ open class GlyphixTextLayer: CALayer {
 
     /// The display sync observer that drives animations of this layer.
     ///
-    /// Clients must invalidate the observer when tearing down, and the
-    /// layer will only set `frameUpdateHandler` of the observer.
+    /// The layer owns the observer: replacing it or setting it to `nil`
+    /// invalidates the previous observer, which would otherwise stay
+    /// registered with its display link forever.
     @MainActor
     var displaySyncObserver: VSyncObserver? {
         didSet {
+            if let oldValue, oldValue !== displaySyncObserver {
+                try? oldValue.invalidate()
+            }
             configureDisplaySyncObserver()
         }
     }

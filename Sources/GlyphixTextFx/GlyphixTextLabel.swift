@@ -194,7 +194,6 @@ open class GlyphixTextLabel: PlatformView {
             textLayer.textContentsScale = window.screen.scale
             textLayer.displaySyncObserver = try? .init()
         } else {
-            try? textLayer.displaySyncObserver?.invalidate()
             textLayer.displaySyncObserver = nil
         }
     }
@@ -272,7 +271,6 @@ open class GlyphixTextLabel: PlatformView {
             textLayer.textContentsScale = screen.backingScaleFactor
             textLayer.displaySyncObserver = try? .init(screen: screen)
         } else {
-            try? textLayer.displaySyncObserver?.invalidate()
             textLayer.displaySyncObserver = nil
         }
     }
