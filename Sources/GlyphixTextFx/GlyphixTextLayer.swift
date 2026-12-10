@@ -186,8 +186,9 @@ open class GlyphixTextLayer: CALayer {
             if textContentsScale == oldValue {
                 return
             }
-            for (layer, _) in layerStates {
+            for (layer, state) in layerStates {
                 layer.contentsScale = textContentsScale
+                updateFrame(with: state)
                 layer.setNeedsDisplay()
             }
         }
@@ -291,6 +292,11 @@ extension GlyphixTextLayer {
         }
 
         var frameAnimation: AnimationState<CGRect>?
+
+        /// The offset from the layer's pixel-aligned bounds to the glyph's logical rectangle.
+        ///
+        /// The horizontal component is the leading padding and the vertical component is the bottom padding.
+        var contentOffset: CGPoint = .zero
 
         var scale: CGFloat = 1
         var scaleAnimation: AnimationState<CGFloat>?
@@ -413,7 +419,26 @@ extension GlyphixTextLayer: GlyphixTextLayer.LayerState.Delegate {
 
     func updateFrame(with state: LayerState) {
         let layer = state.layer
-        let targetFrame = state.presentationFrame
+        let logicalFrame = state.presentationFrame
+        let targetFrame: CGRect
+        let contentOffset: CGPoint
+        if state.frameAnimation == nil, textContentsScale > 0, !logicalFrame.isEmpty {
+            let scale = textContentsScale
+            let tolerance: CGFloat = 1e-3
+            let minX = floor(logicalFrame.minX * scale + tolerance) / scale
+            let minY = floor(logicalFrame.minY * scale + tolerance) / scale
+            let maxX = ceil(logicalFrame.maxX * scale - tolerance) / scale
+            let maxY = ceil(logicalFrame.maxY * scale - tolerance) / scale
+            targetFrame = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+            contentOffset = CGPoint(x: logicalFrame.minX - minX, y: maxY - logicalFrame.maxY)
+        } else {
+            targetFrame = logicalFrame
+            contentOffset = .zero
+        }
+        if state.contentOffset != contentOffset {
+            state.contentOffset = contentOffset
+            layer.setNeedsDisplay()
+        }
         let transform = layer.transform
         layer.transform = CATransform3DIdentity
 
@@ -642,11 +667,12 @@ extension GlyphixTextLayer {
                 target: frameAnimation.target,
                 deltaTime: deltaTime
             )
-            state.presentationFrame = frameAnimation.value
             if frameAnimation.isCompleted {
-                state.frame = frameAnimation.target
                 state.frameAnimation = nil
+                state.presentationFrame = frameAnimation.target
+                state.frame = frameAnimation.target
             } else {
+                state.presentationFrame = frameAnimation.value
                 state.frameAnimation = frameAnimation
             }
         }
@@ -803,6 +829,7 @@ extension GlyphixTextLayer: CALayerDelegate {
         }
         ctx.translateBy(x: 0, y: layer.bounds.height)
         ctx.scaleBy(x: 1, y: -1)
+        ctx.translateBy(x: state.contentOffset.x, y: state.contentOffset.y)
 
         if state.frameAnimation?.isCompleted == false {
             // Ensure the glyph is drawn correctly in a scaled layer.
